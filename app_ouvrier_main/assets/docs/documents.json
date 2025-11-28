@@ -1,0 +1,26 @@
+[
+  {
+    "id": "1",
+    "title": "Ergonomics Guide",
+    "category": "Ergonomics",
+    "icon": "📋",
+    "description": "Comprehensive guide for proper ergonomics",
+    "file": "assets/docs/ergonomics_guide.pdf"
+  },
+  {
+    "id": "2",
+    "title": "PPE Manual",
+    "category": "PPE",
+    "icon": "🛡️",
+    "description": "Personal Protective Equipment manual",
+    "file": "assets/docs/ppe_manual.pdf"
+  },
+  {
+    "id": "3",
+    "title": "Safety Protocols",
+    "category": "Protocols",
+    "icon": "📜",
+    "description": "Official safety protocols",
+    "file": "assets/docs/safety_protocols.pdf"
+  }
+]
