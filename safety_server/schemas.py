@@ -35,6 +35,10 @@ class UserOut(BaseModel):
     role:        str
     is_active:   bool
     created_at:  datetime
+    fcm_token: Optional[str]
+    fcm_platform: Optional[str]
+    fcm_token_updated_at: Optional[datetime]
+    created_at: datetime
 
     model_config = {"from_attributes": True}
 

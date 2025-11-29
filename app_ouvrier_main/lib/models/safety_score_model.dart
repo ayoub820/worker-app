@@ -52,6 +52,25 @@ class SafetyScoreModel {
       'last_updated': lastUpdated.millisecondsSinceEpoch,
     };
   }
+
+  /// ✅ NEW: Quick copy for real-time score updates
+  SafetyScoreModel copyWith({
+    double? currentScore,
+    int? totalViolations,
+    int? ppeViolations,
+    int? postureViolations,
+    DateTime? lastUpdated,
+    List<ViolationHistoryPoint>? history,
+  }) {
+    return SafetyScoreModel(
+      currentScore: currentScore ?? this.currentScore,
+      totalViolations: totalViolations ?? this.totalViolations,
+      ppeViolations: ppeViolations ?? this.ppeViolations,
+      postureViolations: postureViolations ?? this.postureViolations,
+      lastUpdated: lastUpdated ?? this.lastUpdated,
+      history: history ?? this.history,
+    );
+  }
 }
 
 class ViolationHistoryPoint {

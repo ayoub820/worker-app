@@ -1,22 +1,47 @@
 import 'package:flutter/foundation.dart';
 import '../repositories/alert_repository.dart';
+import '../services/websocket_service.dart';
 import '../models/alert_model.dart';
 import '../services/notification_service.dart';
+import 'dart:async';
 
 class AlertProvider with ChangeNotifier {
   final AlertRepository _alertRepo;
+  final WebSocketService _wsService;
 
-  AlertProvider({required AlertRepository alertRepo}) : _alertRepo = alertRepo;
+  AlertProvider({
+    required AlertRepository alertRepo,
+    required WebSocketService wsService,
+  }) : _alertRepo = alertRepo,
+       _wsService = wsService {
+    _listenToRealtimeUpdates();
+  }
 
   List<AlertModel> _alerts = [];
   bool _isLoading = false;
   String? _error;
   int _unreadCount = 0;
+  StreamSubscription? _alertSubscription;
 
   List<AlertModel> get alerts => _alerts;
   bool get isLoading => _isLoading;
   String? get error => _error;
   int get unreadCount => _unreadCount;
+
+  /// ✅ Listen to WebSocket for new alerts in real-time
+  void _listenToRealtimeUpdates() {
+    debugPrint('🚨 [AlertProvider] Listening to real-time alerts...');
+
+    _alertSubscription = _wsService.alertStream.listen(
+      (newAlert) {
+        debugPrint('🚨 [AlertProvider] New alert received: ${newAlert.title}');
+        addAlert(newAlert);
+      },
+      onError: (error) {
+        debugPrint('❌ [AlertProvider] Stream error: $error');
+      },
+    );
+  }
 
   Future<void> loadAlerts() async {
     _isLoading = true;
@@ -33,10 +58,9 @@ class AlertProvider with ChangeNotifier {
     }
   }
 
-  // NEW: “Clear All” now DELETES every alert
   Future<void> markAllRead() async {
     for (final a in List.of(_alerts)) {
-      await _alertRepo.deleteAlert(a.id); // server delete
+      await _alertRepo.deleteAlert(a.id);
     }
     _alerts.clear();
     _unreadCount = 0;
@@ -47,7 +71,6 @@ class AlertProvider with ChangeNotifier {
     try {
       await _alertRepo.markAlertsRead(alertIds);
 
-      // Update local list
       for (final id in alertIds) {
         final index = _alerts.indexWhere((a) => a.id == id);
         if (index != -1) {
@@ -62,7 +85,6 @@ class AlertProvider with ChangeNotifier {
     }
   }
 
-  /// swipe-to-delete (unchanged)
   Future<void> deleteAlert(int id) async {
     try {
       await _alertRepo.deleteAlert(id);
@@ -93,10 +115,15 @@ class AlertProvider with ChangeNotifier {
     }
     notifyListeners();
 
-    // 🔹 NEW: Trigger push-style notification for new alert
     NotificationService().showNotification(
       title: 'Safety Violation Detected!',
-      body: alert.title, // replaced alert.description with alert.title
+      body: alert.title,
     );
+  }
+
+  @override
+  void dispose() {
+    _alertSubscription?.cancel();
+    super.dispose();
   }
 }

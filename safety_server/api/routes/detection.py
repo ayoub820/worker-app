@@ -49,7 +49,7 @@ def _map_detection_to_violation(detection_type: str) -> Optional[str]:
 # Auth helper – async
 # ------------------------------------------------------------------
 async def _verify_edge_device(api_key: str, db: AsyncSession) -> EdgeDevice:
-    print(f"🔍 Comparing '{api_key}' == '{settings.EDGE_DEVICE_API_KEY}'")
+    print(f"🔑 Comparing '{api_key}' == '{settings.EDGE_DEVICE_API_KEY}'")
     device = await db.scalar(
         select(EdgeDevice).filter(
             EdgeDevice.api_key == api_key,
@@ -72,8 +72,6 @@ async def receive_detection_event(
     db: AsyncSession = Depends(get_db),
 ):
     print(f"🎥 Detection from device={event.device_id} employee={event.employee_id} type={event.detection_type}")
-    print(f"🔧 Backend constant: {settings.EDGE_DEVICE_API_KEY}")
-    print(f"🔑 Received X-API-Key: {x_api_key}")
     device = await _verify_edge_device(x_api_key, db)
 
     # 1. log raw detection
@@ -128,7 +126,7 @@ async def receive_detection_event(
     # 4. severity & penalty
     severity = _determine_severity(event.confidence)
     points = calculate_penalty(violation_type, severity)
-    await update_safety_score(user.id, violation_type, points, db)
+    new_score = await update_safety_score(user.id, violation_type, points, db)
 
     # 5. create violation
     violation = Violation(
@@ -172,7 +170,14 @@ async def receive_detection_event(
 
     print(f"✅ Violation {violation.id} created for user={user.username}")
 
-    # 8. real-time WebSocket
+    # 8. ✅ REAL-TIME: Send score update via WebSocket
+    print(f"📊 Sending real-time score update: {new_score}")
+    await manager.send_score_update(
+        employee_id=event.employee_id,
+        new_score=new_score
+    )
+
+    # 9. ✅ REAL-TIME: Send alert via WebSocket
     await manager.send_alert_to_user(
         employee_id=event.employee_id,
         payload={
@@ -189,7 +194,7 @@ async def receive_detection_event(
         }
     )
 
-    # 9. FCM push
+    # 10. FCM push
     alert_sent = await send_push_notification(
         employee_id=event.employee_id,
         title=alert.title,
@@ -198,7 +203,7 @@ async def receive_detection_event(
         db=db, 
     )
 
-    # 10. mark processed
+    # 11. mark processed
     log.processed = True
     log.violation_created = True
     await db.commit()

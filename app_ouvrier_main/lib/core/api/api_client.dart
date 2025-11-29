@@ -113,7 +113,7 @@ class ApiClient {
         return;
       }
 
-      final path = ApiEndpoints.employeePushToken(employeeId);
+      final path = ApiEndpoints.employeeFcmToken(employeeId);
 
       debugPrint('📤 PUT $path (uploadFcmToken)');
 

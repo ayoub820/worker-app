@@ -13,7 +13,7 @@ from models import User, Alert
 router = APIRouter()
 
 # ------------------------------------------------------------------
-# LIST – paginated, newest first
+# LIST – paginated, newest first  (JOIN User on employee_id)
 # ------------------------------------------------------------------
 @router.get("/", response_model=list[AlertOut])
 async def list_alerts(
@@ -26,7 +26,8 @@ async def list_alerts(
         raise HTTPException(400, "max limit 200")
     rows = await db.scalars(
         select(Alert)
-        .filter(Alert.employee_id == current_user.employee_id)
+        .join(User, User.id == Alert.user_id)
+        .filter(User.employee_id == current_user.employee_id)   # ✅ EMPLOYEE_ID
         .order_by(Alert.created_at.desc())
         .offset(skip)
         .limit(limit)
@@ -34,7 +35,7 @@ async def list_alerts(
     return [AlertOut.model_validate(a) for a in rows]
 
 # ------------------------------------------------------------------
-# UNREAD BADGE COUNT
+# UNREAD BADGE COUNT  (JOIN User on employee_id)
 # ------------------------------------------------------------------
 @router.get("/unread/count")
 async def unread_count(
@@ -42,9 +43,11 @@ async def unread_count(
     db: AsyncSession = Depends(get_db),
 ):
     count = await db.scalar(
-        select(func.count(Alert.id)).filter(
+        select(func.count(Alert.id))
+        .join(User, User.id == Alert.user_id)
+        .filter(
             and_(
-                Alert.employee_id == current_user.employee_id,
+                User.employee_id == current_user.employee_id,   # ✅ EMPLOYEE_ID
                 Alert.is_read.is_(False),
             )
         )
@@ -52,7 +55,7 @@ async def unread_count(
     return {"unread_count": count}
 
 # ------------------------------------------------------------------
-# MARK READ – bulk
+# MARK READ – bulk  (JOIN User on employee_id)
 # ------------------------------------------------------------------
 @router.post("/mark-read", response_model=dict)
 async def mark_read(
@@ -60,42 +63,51 @@ async def mark_read(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await db.execute(
-        update(Alert)
+    sub = (
+        select(Alert.id)
+        .join(User, User.id == Alert.user_id)
         .filter(
             and_(
                 Alert.id.in_(body.alert_ids),
-                Alert.employee_id == current_user.employee_id,
+                User.employee_id == current_user.employee_id,   # ✅ EMPLOYEE_ID
             )
-        )
+    ))
+    await db.execute(
+        update(Alert)
+        .filter(Alert.id.in_(sub))
         .values(is_read=True, read_at=datetime.utcnow())
     )
     await db.commit()
     return {"success": True, "marked_count": len(body.alert_ids)}
 
 # ------------------------------------------------------------------
-# MARK ALL READ
+# MARK ALL READ  (JOIN User on employee_id)
 # ------------------------------------------------------------------
 @router.post("/mark-all-read", response_model=dict)
 async def mark_all_read(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        update(Alert)
+    sub = (
+        select(Alert.id)
+        .join(User, User.id == Alert.user_id)
         .filter(
             and_(
-                Alert.employee_id == current_user.employee_id,
+                User.employee_id == current_user.employee_id,   # ✅ EMPLOYEE_ID
                 Alert.is_read.is_(False),
             )
         )
+    )
+    result = await db.execute(
+        update(Alert)
+        .filter(Alert.id.in_(sub))
         .values(is_read=True, read_at=datetime.utcnow())
     )
     await db.commit()
     return {"success": True, "marked_count": result.rowcount}
 
 # ------------------------------------------------------------------
-# DELETE – hard delete (your choice)
+# DELETE – hard delete  (JOIN User on employee_id)
 # ------------------------------------------------------------------
 @router.delete("/{alert_id}", response_model=dict)
 async def delete_alert(
@@ -104,10 +116,12 @@ async def delete_alert(
     db: AsyncSession = Depends(get_db),
 ):
     alert = await db.scalar(
-        select(Alert).filter(
+        select(Alert)
+        .join(User, User.id == Alert.user_id)
+        .filter(
             and_(
                 Alert.id == alert_id,
-                Alert.employee_id == current_user.employee_id,
+                User.employee_id == current_user.employee_id,   # ✅ EMPLOYEE_ID
             )
         )
     )
@@ -125,7 +139,7 @@ async def broadcast_new_alert(employee_id: str, alert: AlertOut):
     Send alert to a connected user via WebSocket.
     """
     ws_payload = {
-        "type": "alert",       # <-- must match Flutter WS
-        "payload": alert.model_dump()  # convert Pydantic model to dict
+        "type": "alert",
+        "payload": alert.model_dump()
     }
     await manager.send_alert_to_user(employee_id, ws_payload)

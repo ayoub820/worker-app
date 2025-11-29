@@ -1,8 +1,8 @@
+// lib/screens/auth/login_screen.dart
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
-import '../../services/notification_service.dart'; // ← import NotificationService
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -27,7 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    _requestNotificationPermission(); // NEW
+    _requestNotificationPermission();
   }
 
   Future<void> _requestNotificationPermission() async {
@@ -41,13 +41,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
     final authProvider = context.read<AuthProvider>();
 
-    // Show the 3-step sync dialog
+    // Show progress dialog
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (_) => const _SyncProgressDialog(),
     );
 
+    // ✅ Login (includes FCM registration internally)
     final success = await authProvider.login(
       _usernameController.text.trim(),
       _passwordController.text,
@@ -57,8 +58,8 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.of(context).pop(); // close dialog
 
     if (success) {
-      // ✅ register FCM token immediately after login
-      await NotificationService().registerToken();
+      // ✅ FCM token already registered in AuthProvider
+      // Navigate to home
       Navigator.of(context).pushReplacementNamed('/home');
     } else {
       _showError(authProvider.error ?? 'Login failed');
@@ -103,6 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 16),
                   Text(
                     'IAS Safety',
+                    textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -110,6 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 8),
                   Text(
                     'Industrial Safety Monitoring',
+                    textAlign: TextAlign.center,
                     style: Theme.of(
                       context,
                     ).textTheme.bodyMedium?.copyWith(color: Colors.grey[600]),
@@ -125,7 +128,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       border: OutlineInputBorder(),
                     ),
                     validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                        v == null || v.isEmpty ? 'Username required' : null,
                   ),
                   const SizedBox(height: 16),
 
@@ -149,14 +152,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       border: const OutlineInputBorder(),
                     ),
                     validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                        v == null || v.isEmpty ? 'Password required' : null,
                   ),
                   const SizedBox(height: 24),
 
                   // Login button
                   Consumer<AuthProvider>(
                     builder: (_, auth, __) => ElevatedButton(
-                      onPressed: auth.isLoading ? null : _handleLogin,
+                      onPressed: auth.isLoading
+                          ? null
+                          : () async => await _handleLogin(),
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 16),
                       ),
@@ -186,7 +191,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-/* ------------------ 3-step progress dialog ------------------ */
+/* ----------------------------------------------------------
+ *  3-STEP SYNC PROGRESS DIALOG
+ * ---------------------------------------------------------- */
 class _SyncProgressDialog extends StatelessWidget {
   const _SyncProgressDialog();
 
@@ -194,6 +201,7 @@ class _SyncProgressDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<AuthProvider>(
       builder: (_, auth, __) => AlertDialog(
+        title: const Text('Logging in...'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -202,7 +210,7 @@ class _SyncProgressDialog extends StatelessWidget {
             Text(
               _message(auth),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 16),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
             ),
             const SizedBox(height: 8),
             Text(
@@ -216,11 +224,15 @@ class _SyncProgressDialog extends StatelessWidget {
     );
   }
 
-  String _message(AuthProvider p) =>
-      p.syncCompleted ? 'Almost ready...' : 'Syncing data...';
+  String _message(AuthProvider p) {
+    if (p.currentUser == null) return 'Authenticating...';
+    if (!p.syncCompleted) return 'Syncing your data...';
+    return 'Almost ready...';
+  }
+
   String _step(AuthProvider p) {
-    if (p.currentUser == null) return 'Step 1: Authenticating...';
-    if (!p.syncCompleted) return 'Step 3: Loading your data...';
-    return 'Connecting to real-time updates...';
+    if (p.currentUser == null) return 'Step 1/5: Verifying credentials';
+    if (!p.syncCompleted) return 'Step 3/5: Loading your data';
+    return 'Step 5/5: Connecting to real-time updates';
   }
 }

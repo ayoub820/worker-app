@@ -16,7 +16,7 @@ async def insert():
         device = EdgeDevice(
             device_id="CAM-001",
             device_name="Webcam A",
-            location="Assembly-Line-A",
+            location="Home-Desk",
             camera_type="usb",
             api_key="123456",
             is_active=True,

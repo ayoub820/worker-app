@@ -44,6 +44,12 @@ class ViolationModel {
   });
 
   factory ViolationModel.fromJson(Map<String, dynamic> json) {
+    // ✅ Handle acknowledged as either bool or int
+    final acknowledgedValue = json['acknowledged'];
+    final bool acknowledged = acknowledgedValue is bool
+        ? acknowledgedValue
+        : (acknowledgedValue as int) == 1;
+
     return ViolationModel(
       id: json['id'] as int,
       userId: json['user_id'] as int,
@@ -55,7 +61,7 @@ class ViolationModel {
       evidenceUrl: json['evidence_url'] as String?,
       description: json['description'] as String?,
       timestamp: DateTime.parse(json['timestamp']),
-      acknowledged: json['acknowledged'] as bool,
+      acknowledged: acknowledged,
       acknowledgedAt: json['acknowledged_at'] != null
           ? DateTime.parse(json['acknowledged_at'])
           : null,

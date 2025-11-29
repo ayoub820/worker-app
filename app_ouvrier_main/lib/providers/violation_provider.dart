@@ -39,7 +39,6 @@ class ViolationProvider with ChangeNotifier {
     try {
       await _violationRepo.acknowledgeViolation(violationId);
 
-      // Update local list
       final index = _violations.indexWhere((v) => v.id == violationId);
       if (index != -1) {
         _violations[index] = _violations[index].copyWith(acknowledged: true);

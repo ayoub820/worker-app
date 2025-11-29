@@ -1,17 +1,20 @@
 # safety_server/api/routes/auth.py
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, insert
+from sqlalchemy import select, update
 from pydantic import BaseModel
 
 from database import get_db
 from core.security import hash_password, verify_password, create_access_token, create_refresh_token, get_current_user
 from schemas import UserLogin, UserCreate, UserOut, TokenPair
-from models import User, DeviceToken
+from models import User
 
 router = APIRouter()
 
-# -------------------- SIGN-UP --------------------
+# ==================== EXISTING ENDPOINTS ====================
+# (keep signup, login, me, logout as-is)
+
 @router.post("/signup", response_model=TokenPair)
 async def signup(body: UserCreate, db: AsyncSession = Depends(get_db)):
     if await db.scalar(select(User).filter(User.username == body.username).limit(1)):
@@ -41,7 +44,6 @@ async def signup(body: UserCreate, db: AsyncSession = Depends(get_db)):
         employee_id=user.employee_id,
     )
 
-# -------------------- LOGIN --------------------
 @router.post("/login", response_model=TokenPair)
 async def login(body: UserLogin, db: AsyncSession = Depends(get_db)):
     user = await db.scalar(select(User).filter(User.username == body.username).limit(1))
@@ -54,43 +56,77 @@ async def login(body: UserLogin, db: AsyncSession = Depends(get_db)):
         employee_id=user.employee_id,
     )
 
-# -------------------- PROFILE --------------------
 @router.get("/me", response_model=UserOut)
 async def me(current_user: User = Depends(get_current_user)) -> UserOut:
     return UserOut.model_validate(current_user)
 
-# -------------------- LOGOUT --------------------
 @router.post("/logout")
 async def logout():
     return {"detail": "Logout successful – discard tokens client-side"}
 
-# -------------------- REGISTER DEVICE TOKEN --------------------
-class DeviceTokenRegister(BaseModel):
-    device_token: str
-    platform: str  # android / ios
+# ==================== NEW: FCM TOKEN ENDPOINT ====================
 
-@router.post("/employees/{employee_id}/push-token")
+class FCMTokenRegister(BaseModel):
+    device_token: str
+    platform: str  # 'android' or 'ios'
+
+@router.put("/employees/{employee_id}/fcm-token")
 async def register_fcm_token(
     employee_id: str,
-    body: DeviceTokenRegister,
+    body: FCMTokenRegister,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # security check – only self
+    """
+    ✅ Register FCM token directly in User table
+    - Only user can register their own token
+    - Updates existing token if device re-registers
+    """
+    
+    # Security check – only self
     if current_user.employee_id != employee_id:
         raise HTTPException(403, "Can only register your own token")
-
-    # upsert token automatically
+    
+    # Validate platform
+    if body.platform not in ["android", "ios"]:
+        raise HTTPException(400, "Platform must be 'android' or 'ios'")
+    
+    # ✅ Update User directly with FCM token
     await db.execute(
-        insert(DeviceToken).values(
-            user_id=current_user.id,
-            employee_id=employee_id,
-            token=body.device_token,
-            platform=body.platform,
-        ).on_conflict_do_update(
-            index_elements=["employee_id"],
-            set_={"token": body.device_token, "platform": body.platform}
+        update(User)
+        .where(User.id == current_user.id)
+        .values(
+            fcm_token=body.device_token,
+            fcm_platform=body.platform,
         )
     )
     await db.commit()
-    return {"success": True, "message": "Token registered"}
+    
+    return {
+        "success": True,
+        "message": "FCM token registered",
+        "employee_id": employee_id,
+        "platform": body.platform,
+    }
+
+@router.get("/employees/{employee_id}/fcm-token")
+async def get_fcm_token(
+    employee_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    ✅ Retrieve FCM token for a user (admin only or self-service)
+    Useful for debugging or sending notifications
+    """
+    
+    # Option 1: Allow users to check their own
+    if current_user.employee_id != employee_id:
+        raise HTTPException(403, "Can only view your own token")
+    
+    return {
+        "employee_id": current_user.employee_id,
+        "fcm_token": current_user.fcm_token,
+        "fcm_platform": current_user.fcm_platform,
+        "fcm_token_updated_at": current_user.fcm_token_updated_at,
+    }

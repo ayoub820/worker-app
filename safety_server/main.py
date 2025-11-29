@@ -78,6 +78,7 @@ app.add_middleware(
 # REST routers
 # ------------------------------------------------------------------
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
+app.include_router(auth.router, prefix="/api", tags=["Auth"])
 app.include_router(scores.router, prefix="/api/scores", tags=["Safety Scores"])
 app.include_router(violations.router, prefix="/api/violations", tags=["Violations"])
 app.include_router(alerts.router, prefix="/api/alerts", tags=["Alerts"])

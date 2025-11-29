@@ -23,6 +23,10 @@ class User(Base):
     created_at    = Column(DateTime, server_default=func.now())
     updated_at    = Column(DateTime, onupdate=func.now())
     fcm_token     = Column(String(512), nullable=True)
+    fcm_platform = Column(String(20), nullable=True)
+    fcm_token_updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 # ------------------------------------------------------------------
 # SAFETY SCORE (single row per user)

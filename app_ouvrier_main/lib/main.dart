@@ -39,12 +39,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  // Create a temporary ApiClient & TokenStorage to inject to NotificationService
   final tempApiClient = ApiClient(tokenStorage: TokenStorage());
   final tempTokenStorage = TokenStorage();
   NotificationService().injectApiClient(tempApiClient, tempTokenStorage);
 
-  // Initialize notifications (await to ensure token fetch & handlers registered before app starts)
   await NotificationService().initialize();
 
   runApp(const IASApp());
@@ -94,8 +92,9 @@ class IASApp extends StatelessWidget {
       database: db,
     );
 
+    // ✅ NEW: Create WebSocketService instance
     final wsService = WebSocketService();
-    // keep injection in buildProviders as well (fine to re-inject)
+
     NotificationService().injectApiClient(apiClient, TokenStorage());
 
     final authProvider = AuthProvider(
@@ -105,24 +104,33 @@ class IASApp extends StatelessWidget {
       tokenStorage: TokenStorage(),
     );
 
-    // Check saved login on app start
     authProvider.checkAuthStatus();
 
     return [
       Provider<ApiClient>.value(value: apiClient),
       Provider<AppDatabase>.value(value: db),
       Provider<SyncService>.value(value: syncService),
+      // ✅ NEW: Add WebSocketService as Provider
       Provider<WebSocketService>.value(value: wsService),
+
       ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+
+      // ✅ UPDATED: Pass wsService to ScoreProvider
       ChangeNotifierProvider(
-        create: (_) => ScoreProvider(scoreRepo: scoreRepo),
+        create: (_) =>
+            ScoreProvider(scoreRepo: scoreRepo, wsService: wsService),
       ),
+
       ChangeNotifierProvider(
         create: (_) => ViolationProvider(violationRepo: violationRepo),
       ),
+
+      // ✅ UPDATED: Pass wsService to AlertProvider
       ChangeNotifierProvider(
-        create: (_) => AlertProvider(alertRepo: alertRepo),
+        create: (_) =>
+            AlertProvider(alertRepo: alertRepo, wsService: wsService),
       ),
+
       ChangeNotifierProvider(
         create: (_) => DocumentProvider(repo: documentRepo),
       ),

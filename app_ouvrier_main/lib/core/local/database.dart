@@ -21,7 +21,7 @@ class AppDatabase {
       path,
       version: 1,
       onCreate: (db, version) async {
-        // Create tables
+        // ✅ Safety Scores table
         await db.execute('''
           CREATE TABLE safety_scores(
             id INTEGER PRIMARY KEY,
@@ -33,7 +33,7 @@ class AppDatabase {
           )
         ''');
 
-        /*  ✅  CHANGED:  user_id  →  employee_id   */
+        // ✅ Violations table
         await db.execute('''
           CREATE TABLE violations(
             id INTEGER PRIMARY KEY,
@@ -52,7 +52,7 @@ class AppDatabase {
           )
         ''');
 
-        /*  ✅  CHANGED:  user_id  →  employee_id   */
+        // ✅ FIXED: Alerts table with employee_id (not user_id)
         await db.execute('''
           CREATE TABLE alerts(
             id INTEGER PRIMARY KEY,
@@ -68,6 +68,7 @@ class AppDatabase {
           )
         ''');
 
+        // ✅ Documents table
         await db.execute('''
           CREATE TABLE documents(
             id INTEGER PRIMARY KEY,
@@ -83,7 +84,7 @@ class AppDatabase {
     );
   }
 
-  // Safety Score operations
+  // ✅ Safety Score operations
   Future<void> saveSafetyScore(SafetyScoreModel score) async {
     final db = await database;
     await db.insert('safety_scores', {
@@ -95,12 +96,12 @@ class AppDatabase {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  // Violation operations
+  // ✅ Violation operations
   Future<void> saveViolation(ViolationModel violation) async {
     final db = await database;
     await db.insert('violations', {
       'id': violation.id,
-      'employee_id': violation.userId, // ✅ maps old field name
+      'employee_id': violation.userId,
       'type': violation.type.name,
       'severity': violation.severity,
       'points_deducted': violation.pointsDeducted,
@@ -115,18 +116,24 @@ class AppDatabase {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  // Alert operations
+  // ✅ Alert operations - FIXED with employee_id
   Future<void> saveAlert(AlertModel alert) async {
     final db = await database;
-    await db.insert(
-      'alerts',
-      alert
-          .toMap(), // still uses toMap() – ensure that model returns employee_id
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('alerts', {
+      'id': alert.id,
+      'employee_id': alert.employeeId,
+      'violation_id': alert.violationId,
+      'title': alert.title,
+      'message': alert.message,
+      'alert_type': alert.alertType.name,
+      'severity': alert.severity.name,
+      'is_read': alert.isRead ? 1 : 0,
+      'created_at': alert.createdAt.millisecondsSinceEpoch,
+      'read_at': alert.readAt?.millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  // Document operations
+  // ✅ Document operations
   Future<void> saveDocument(DocumentModel document) async {
     final db = await database;
     await db.insert('documents', {
@@ -140,7 +147,7 @@ class AppDatabase {
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  // Clear all data
+  // ✅ Clear all data
   Future<void> clearAll() async {
     final db = await database;
     await db.delete('safety_scores');
